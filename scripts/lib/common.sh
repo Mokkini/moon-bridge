@@ -191,6 +191,47 @@ generate_codex_config() {
     > "${codex_home}/config.toml"
 }
 
+append_codex_developer_instructions() {
+  local target_config="${1:?target config required}"
+  local instructions_file="${2:?instructions file required}"
+
+  if [[ ! -f "$target_config" ]]; then
+    log_error "Codex config not found: ${target_config}"
+    return 1
+  fi
+  if [[ ! -f "$instructions_file" ]]; then
+    log_error "provider instructions not found: ${instructions_file}"
+    return 1
+  fi
+
+  python3 - "$target_config" "$instructions_file" <<'PYEOF'
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+instructions_path = Path(sys.argv[2])
+config = config_path.read_text(encoding="utf-8").rstrip()
+instructions = instructions_path.read_text(encoding="utf-8").strip()
+
+if 'developer_instructions = """' in config:
+    raise SystemExit(f"developer_instructions already present in {config_path}")
+if '"""' in instructions:
+    raise SystemExit(f'triple quotes are not supported in {instructions_path}')
+
+config_path.write_text(
+    "# DeepSeek provider layer from the workspace agent rules.\n"
+    + 'developer_instructions = """\n'
+    + instructions
+    + '\n"""\n\n'
+    + config
+    + "\n",
+    encoding="utf-8",
+)
+PYEOF
+
+  log "Added provider instructions from ${instructions_file}"
+}
+
 # Copies [tui].status_line from a global Codex config to a target config.toml.
 append_codex_status_line() {
   local target_config="${1:?append_codex_status_line: target config required}"
